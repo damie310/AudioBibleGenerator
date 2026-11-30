@@ -74,7 +74,7 @@ def save(data,path,overwrite=False):
 def gui():
     import tkinter as tk
     from tkinter import ttk,filedialog,messagebox
-    root=tk.Tk(); root.title('Bible PDF / EPUB Converter'); root.geometry('720x500')
+    root=tk.Tk(); root.title('Bible PDF / EPUB Converter'); root.geometry('720x500'); root.minsize(480,300)
     source=tk.StringVar(); output=tk.StringVar(); bare=tk.BooleanVar(); sbl=tk.BooleanVar()
     def browse():
         p=filedialog.askopenfilename(filetypes=[('Bible files','*.pdf *.epub')]);
@@ -86,17 +86,22 @@ def gui():
         row=ttk.Frame(root); row.pack(fill='x',padx=10,pady=5); ttk.Label(row,text=label,width=10).pack(side='left'); ttk.Entry(row,textvariable=var).pack(side='left',fill='x',expand=True); ttk.Button(row,text='Browse',command=fn).pack(side='left')
     ttk.Checkbutton(root,text='Recognize standalone chapter numbers (may confuse page numbers)',variable=bare).pack(anchor='w',padx=10)
     ttk.Checkbutton(root,text='SBL Study Bible EPUB layout',variable=sbl).pack(anchor='w',padx=10)
-    log=tk.Text(root,wrap='word'); log.pack(fill='both',expand=True,padx=10,pady=5)
+    actions=ttk.Frame(root); actions.pack(fill='x',padx=10,pady=8)
+    preview=ttk.Frame(root); preview.pack(fill='both',expand=True,padx=10,pady=5)
+    log=tk.Text(preview,wrap='word',height=8); scrollbar=ttk.Scrollbar(preview,command=log.yview); log.configure(yscrollcommand=scrollbar.set)
+    scrollbar.pack(side='right',fill='y'); log.pack(side='left',fill='both',expand=True)
     def run():
         try:
+            if not source.get().strip() or not output.get().strip(): raise ValueError('Select a source file and output JSON path first.')
             data,w=convert(Path(source.get()),bare.get(),sbl.get()); log.delete('1.0','end'); log.insert('end',report(data,w)+'\n\n')
             for section,books in data.items():
                 for b,chs in books.items(): log.insert('end',f'{b}: {len(chs)} chapters\n{next(iter(chs.values()))[:180]}\n\n')
             if messagebox.askyesno('Save JSON','Review the preview. Save extracted chapters?'):
                 p=Path(output.get()); overwrite=p.exists() and messagebox.askyesno('Overwrite?',str(p));
-                if not p.exists() or overwrite: save(data,p,overwrite)
+                if not p.exists() or overwrite:
+                    save(data,p,overwrite); messagebox.showinfo('Conversion complete',f'Saved JSON to {p}')
         except Exception as e: messagebox.showerror('Conversion failed',str(e))
-    ttk.Button(root,text='Convert and preview',command=run).pack(pady=8); root.mainloop()
+    ttk.Button(actions,text='Convert and preview',command=run).pack(side='left'); root.mainloop()
 
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('source',nargs='?',type=Path); p.add_argument('-o','--output',type=Path); p.add_argument('--bare-chapters',action='store_true'); p.add_argument('--sbl',action='store_true'); p.add_argument('--preview',action='store_true'); p.add_argument('--overwrite',action='store_true'); a=p.parse_args()
