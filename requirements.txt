@@ -1,2 +1,5 @@
 kokoro-onnx
 soundfile
+
+beautifulsoup4
+PyMuPDF

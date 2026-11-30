@@ -139,7 +139,7 @@ def launch_gui():
     import sys, threading, queue, os, signal
     root = tk.Tk()
     root.title('Kokoro Audio Bible Generator')
-    root.geometry('900x850')
+    root.geometry('900x760')
     base = Path(__file__).resolve().parent
     source = tk.StringVar(value=str(base / 'kjv.json'))
     output = tk.StringVar(value=str(base / 'audio_kokoro'))
@@ -178,15 +178,17 @@ def launch_gui():
     ttk.Button(panel,text='Browse',command=browse_output).grid(row=7,column=2)
     field('Command',ttk.Entry(panel,textvariable=preview,state='readonly'),8)
     multi = ttk.Frame(panel)
-    multi.grid(row=11,column=0,columnspan=3,sticky='nsew')
+    multi.grid(row=9,column=0,columnspan=3,sticky='nsew',pady=(4,8))
     ttk.Label(multi,text='Select books across all sections (click to toggle)').pack(anchor='w')
     listframe = ttk.Frame(multi); listframe.pack(fill='both',expand=True)
-    choices = tk.Listbox(listframe,selectmode='multiple',exportselection=False,height=9)
+    choices = tk.Listbox(listframe,selectmode='multiple',exportselection=False,height=7)
     scroll = ttk.Scrollbar(listframe,orient='vertical',command=choices.yview)
     choices.configure(yscrollcommand=scroll.set)
     scroll.pack(side='right',fill='y'); choices.pack(side='left',fill='both',expand=True)
     all_books = []
+    selected_count = tk.StringVar(value='0 books selected')
     selection_buttons = ttk.Frame(multi); selection_buttons.pack(fill='x')
+    ttk.Label(selection_buttons,textvariable=selected_count).pack(side='right')
     def select_all():
         choices.selection_set(0,'end'); update()
     def clear_all():
@@ -194,7 +196,7 @@ def launch_gui():
     ttk.Button(selection_buttons,text='Select all',command=select_all).pack(side='left')
     ttk.Button(selection_buttons,text='Clear selection',command=clear_all).pack(side='left')
     destination = tk.StringVar()
-    ttk.Label(panel,textvariable=destination,wraplength=780).grid(row=12,column=0,columnspan=3,sticky='w')
+    ttk.Label(panel,textvariable=destination,wraplength=780).grid(row=10,column=0,columnspan=3,sticky='w')
     def args():
         a=[sys.executable,str(Path(__file__).resolve()),source.get()]
         if scope.get()=='Multiple books':
@@ -203,6 +205,7 @@ def launch_gui():
         if scope.get()=='Individual chapter': a+=['--chapter',chapter.get()]
         return a+['--voice',voice.get(),'--speed',speed.get(),'--output',output.get(),'--generate']
     def update(*_):
+        selected_count.set(f'{len(choices.curselection())} books selected')
         if scope.get()=='Multiple books': multi.grid()
         else: multi.grid_remove()
         destination.set('Translation folder: ' + str(Path(output.get()) / Path(source.get()).stem))
@@ -239,9 +242,9 @@ def launch_gui():
     def copy():
         root.clipboard_clear(); root.clipboard_append(preview.get())
     ttk.Button(panel,text='Copy',command=copy).grid(row=8,column=2)
-    log=tk.Text(panel,height=15,wrap='word',state='disabled')
-    log.grid(row=10,column=0,columnspan=3,sticky='nsew',pady=10)
-    panel.rowconfigure(10,weight=1)
+    log=tk.Text(panel,height=6,wrap='word',state='disabled')
+    log.grid(row=12,column=0,columnspan=3,sticky='nsew',pady=10)
+    panel.rowconfigure(12,weight=1)
     def append(s):
         log.configure(state='normal'); log.insert('end',s); log.see('end'); log.configure(state='disabled')
     def confirm_legacy():
@@ -300,7 +303,7 @@ def launch_gui():
                 append(f'\nProcess ended (exit code {value}).\n'); proc=None
                 start_btn.configure(state='normal'); stop_btn.configure(state='disabled')
         root.after(100,poll)
-    buttons=ttk.Frame(panel); buttons.grid(row=9,column=0,columnspan=3,sticky='ew',pady=8)
+    buttons=ttk.Frame(panel); buttons.grid(row=11,column=0,columnspan=3,sticky='ew',pady=8)
     start_btn=ttk.Button(buttons,text='Start generation',command=start); start_btn.pack(side='left')
     stop_btn=ttk.Button(buttons,text='Stop',command=stop,state='disabled'); stop_btn.pack(side='left',padx=8)
     ttk.Button(buttons,text='Migrate existing audio',command=migrate_button).pack(side='left',padx=8)

@@ -138,3 +138,26 @@ The included MIT license is a proposed license for the program code; replace the
 ## Verification
 
 The packaged script has been checked for Python syntax and the example JSON can be used for a command-line selection dry run. Actual speech synthesis and desktop GUI behavior have not been verified in this packaging environment.
+
+## Convert a Bible PDF or EPUB to JSON
+
+Install the updated requirements first (`python -m pip install -r requirements.txt`). The converter does not require Kokoro models or FFmpeg. Launch its separate desktop interface:
+
+```powershell
+python bible_converter.py
+```
+
+Browse to a PDF or EPUB, choose a JSON destination, and click **Convert and preview**. Inspect the book counts and text samples, then confirm saving. Load the resulting JSON in `kokoro_bible.py`. Existing JSON files are not overwritten without confirmation.
+
+Command-line examples:
+
+```powershell
+python bible_converter.py "Bible.epub" -o my_bible.json
+python bible_converter.py "Bible.pdf" --preview
+python bible_converter.py "Bible.pdf" -o my_bible.json --bare-chapters
+python bible_converter.py "SBL Study Bible.epub" --sbl -o nrsvue.json
+```
+
+Generic extraction recognizes English book headings and explicit `Chapter 1` or `Genesis 1` headings on separate lines. `--bare-chapters` additionally recognizes standalone numbers, which can confuse page numbers with chapters. EPUB files are read in spine order; PDF files use their embedded text layer. The SBL option uses a separate layout-specific extractor. Use `--overwrite` only when intentionally replacing a JSON file.
+
+**Limitations:** This is a best-effort converter, not a universal Bible parser. Scanned PDFs need external OCR; DRM-protected files are unsupported. Multi-column PDFs, tables of contents, verse markers, footnotes, commentary, unusual book names and chapter headings may cause omissions or unwanted text. Generic extraction does not reliably remove verse numbers or distinguish commentary. It warns about internal chapter gaps but cannot certify completeness. Review all books and chapters against the source before generating audio. Book names are normalized to English names and grouped by testament; original order within each section is retained. Only convert and redistribute texts you have permission to use.
