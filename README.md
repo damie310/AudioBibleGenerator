@@ -4,6 +4,9 @@ Generate chapter-by-chapter MP3 audio Bibles locally using Kokoro ONNX. Includes
 
 ## Features
 
+- Optional direct IPA pronunciation overrides, dictionary selection and name audio preview.
+- Bible PDF/EPUB conversion and a separate Wiktionary/Webb IPA dictionary builder.
+
 - Select an entire Bible, one book, multiple books, or one chapter.
 - Load book and chapter names from your own Bible JSON.
 - American and British English voices; default `am_michael` at 0.80 speed.
@@ -131,7 +134,7 @@ The CLI flag `--migrate-legacy` asserts that the unlabelled files belong to the 
 
 ## Publishing and licensing
 
-The repository excludes model binaries, generated recordings, and private Bible JSON files via `.gitignore`. Do not force-add copyrighted translations or study Bible publications. The bundled `kjv.json` is a user-supplied digital KJV transcription, reformatted without intentional wording changes; it is not proofread against a printed edition. The historical KJV text is generally public domain in the United States, but the provenance and redistribution rights of this specific digital transcription have not been independently verified. Confirm those rights before publishing; if uncertain, remove `kjv.json` and its exception in `.gitignore`. The small example contains short KJV excerpts for format testing. Check local rights before redistributing Bible text or audio; the KJV has special rights considerations in the UK. Third-party models and dependencies retain their own licenses. See [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), and [FFmpeg](https://ffmpeg.org/).
+The repository excludes model binaries, generated recordings, and private Bible JSON files via `.gitignore`. Do not force-add copyrighted translations or study Bible publications. The bundled `kjv.json` is a user-supplied digital KJV transcription, reformatted without intentional wording changes; it is not proofread against a printed edition. The historical KJV text is generally public domain in the United States, but the provenance and redistribution rights of this specific digital transcription have not been independently verified. Confirm those rights before publishing; if uncertain, remove `kjv.json` and its exception in `.gitignore`. Check local rights before redistributing Bible text or audio; the KJV has special rights considerations in the UK. Third-party models and dependencies retain their own licenses. See [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx), [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), and [FFmpeg](https://ffmpeg.org/).
 
 The included MIT license is a proposed license for the program code; replace the copyright placeholder with your name or GitHub username before publishing if you choose to adopt it.
 
@@ -161,3 +164,50 @@ python bible_converter.py "SBL Study Bible.epub" --sbl -o nrsvue.json
 Generic extraction recognizes English book headings and explicit `Chapter 1` or `Genesis 1` headings on separate lines. `--bare-chapters` additionally recognizes standalone numbers, which can confuse page numbers with chapters. EPUB files are read in spine order; PDF files use their embedded text layer. The SBL option uses a separate layout-specific extractor. Use `--overwrite` only when intentionally replacing a JSON file.
 
 **Limitations:** This is a best-effort converter, not a universal Bible parser. Scanned PDFs need external OCR; DRM-protected files are unsupported. Multi-column PDFs, tables of contents, verse markers, footnotes, commentary, unusual book names and chapter headings may cause omissions or unwanted text. Generic extraction does not reliably remove verse numbers or distinguish commentary. It warns about internal chapter gaps but cannot certify completeness. Review all books and chapters against the source before generating audio. Book names are normalized to English names and grouped by testament; original order within each section is retained. Only convert and redistribute texts you have permission to use.
+
+### Converter button
+
+Select the source and output paths, then click **Convert and preview** above the scrollable preview area. Confirm the save prompt to write the JSON file. A completion dialog displays the saved path.
+
+
+## IPA pronunciation support
+
+The included `pronunciation_ipa.json` contains 828 entries from the supplied dictionary. It is not a complete biblical-name lexicon. The generator selects this file by default when present. In the desktop interface, select an IPA JSON file, enable or disable custom pronunciations, and enter a name to preview its audio. The default voice remains `am_michael` at speed 0.80. The preview produces `pronunciation_preview.wav` (opens automatically on Windows).
+
+```powershell
+python kokoro_bible.py --preview-name Nebuchadnezzar
+python kokoro_bible.py kjv.json --book Genesis --ipa pronunciation_ipa.json --generate
+python kokoro_bible.py kjv.json --no-ipa --generate
+```
+
+The dictionary format is a UTF-8 JSON object mapping exact spellings to IPA strings, for example:
+
+```json
+{"Aaron": "ˈɛɹən", "God": "ɡɑd", "Lord": "lɔɹd"}
+```
+
+The program adapts common IPA notation to Kokoro phonemes and uses case-sensitive whole-name matching. Ordinary text and unmatched names use the normal tokenizer. GOD and LORD typography is normalized for speech. IPA adaptation is approximate; unsupported symbols may fall back to normal pronunciation when the tokenizer exposes its vocabulary. Some Wiktionary entries refer to unrelated homographs or other accents. Preview names before generating a whole Bible. Existing audio is not regenerated automatically; use a new output root.
+
+## Build or expand the IPA dictionary
+
+Run `python build_ipa.py` to open the separate Tkinter builder. Select your own copy of Webb’s *Easy Bible Names Pronunciation Guide* EPUB, select or download the English Wiktionary JSONL/JSONL.GZ database, select an output folder, and generate the dictionary. The download can be several gigabytes; the default URL may change. If necessary obtain the database from https://kaikki.org/dictionary/English/ and browse to it locally. The builder expects the specific Webb EPUB layout, not arbitrary pronunciation books.
+
+```powershell
+python build_ipa.py "guide.epub" "kaikki.org-dictionary-English.jsonl.gz" --output dictionaries/pronunciation_ipa.json
+```
+
+The builder prefers Wiktionary matches, then converts the guide's respellings into approximate rhotic American English IPA. Review `review_names.json` and `missing_names.json`; `webb_fallback_ipa.json` contains converted entries, `biblical_names.json` lists extracted headwords, and `ipa_sources.json` records source candidates or conversion flags. Output files with the same names are replaced by the builder; use a separate folder to preserve earlier versions. Select the new dictionary in the audio generator. The supplied dictionary has only 828 entries; the guide contains 7,594 extracted headwords in the earlier extraction test.
+
+## JPS 1917 PDF converter
+
+For the specific two-column JPS 1917 PDF layout used in development:
+
+```powershell
+python convert_jps1917.py JPS_1917.pdf -o jps1917.json
+```
+
+This checks the expected 39 books and 929 chapters in Jewish book order, using the `Old Testament` section key for compatibility. It is layout-specific and not a universal JPS parser. Verify text, verse order and footnote removal against your copy. The source PDF is not included.
+
+## Pronunciation data attribution and redistribution
+
+`ipa_sources.json` is the supplied Wiktionary candidate/source record. See [Wiktionary copyright terms](https://en.wiktionary.org/wiki/Wiktionary:Copyrights) and [Kaikki](https://kaikki.org/) for source and licensing information. Wiktionary text is generally CC BY-SA; retain attribution and applicable share-alike terms when redistributing derived data. The MIT code license does not cover third-party data. The exact database revision and provenance of every selected entry have not been independently verified. Before public upload, confirm redistribution rights for the supplied dictionary and KJV transcription; if uncertain, omit them and generate locally. Do not publish the Webb EPUB, SBL EPUB, full database, or guide-derived data without appropriate rights. No source EPUBs, model weights, or generated recordings are included.

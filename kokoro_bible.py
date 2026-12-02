@@ -1,9 +1,55 @@
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+
+def normalize_narration(text):
+    """Normalize divine-name typography for speech only."""
+    text = re.sub(r"\bG\.O\.D\.(?=\W|$)", "God", text)
+    text = re.sub(r"\bL\.O\.R\.D\.(?=\W|$)", "Lord", text)
+    return re.sub(r"\b(?:GOD|LORD)\b", lambda m: m.group().title(), text)
+
+
+
+DEFAULT_IPA = Path(__file__).resolve().with_name('pronunciation_ipa.json')
+
+def adapt_ipa(value):
+    import unicodedata
+    value = re.sub(r'[()/\[\].ː]', '', value.strip())
+    for old,new in [('n̩','ən'),('l̩','əl'),('m̩','əm'),('t͡ʃ','ʧ'),('d͡ʒ','ʤ'),('tʃ','ʧ'),('dʒ','ʤ'),('eɪ','A'),('aɪ','I'),('ɔɪ','Y'),('aʊ','W'),('oʊ','O'),('əʊ','O'),('ʌɪ','I'),('ɛəɹ','ɛɹ'),('ɚ','əɹ'),('ɝ','ɜɹ'),('ɒ','ɑ'),('ɐ','ə'),('ᵻ','ɪ'),('ʉ','u'),('ɫ','l'),('r','ɹ'),('g','ɡ')]:
+        value=value.replace(old,new)
+    value=''.join(c for c in value if not unicodedata.combining(c))
+    return value.strip()
+
+class IPAGuide:
+    def __init__(self,path):
+        raw=json.loads(Path(path).read_text(encoding='utf-8-sig'))
+        if not isinstance(raw,dict) or not all(isinstance(k,str) and isinstance(v,str) for k,v in raw.items()):
+            raise ValueError('IPA dictionary must map names to IPA strings.')
+        self.entries={k:adapt_ipa(v) for k,v in raw.items() if k.strip() and v.strip()}
+        # Match capitalized names only, to avoid overriding ordinary words like job or lot.
+        self.pattern=re.compile(r'(?<!\w)(?:'+ '|'.join(re.escape(k) for k in sorted(self.entries,key=len,reverse=True))+r')(?!\w)') if self.entries else None
+    def phonemize(self,text,tts,lang):
+        tokenizer=tts.tokenizer
+        def normal(s):
+            return tokenizer.phonemize(s,lang=lang) if s.strip() else ''
+        if not self.pattern: return normal(text)
+        parts=[]; pos=0
+        for match in self.pattern.finditer(text):
+            before=text[pos:match.start()]
+            if before.strip(): parts.append(normal(before))
+            ipa=self.entries[match.group()]
+            # Reject symbols not recognized by the model tokenizer, if exposed.
+            vocab=getattr(tokenizer,'vocab',None)
+            if isinstance(vocab,dict) and any(c not in vocab and not c.isspace() for c in ipa):
+                ipa=normal(match.group())
+            parts.append(ipa); pos=match.end()
+        if text[pos:].strip(): parts.append(normal(text[pos:]))
+        return ' '.join(parts)
 
 
 def migrate_audio(data, source, output, include_legacy=False, dry_run=False):
@@ -56,7 +102,11 @@ def migrate_audio(data, source, output, include_legacy=False, dry_run=False):
 
 def main():
     p = argparse.ArgumentParser(description='Generate chapter MP3s locally using Kokoro.')
-    p.add_argument('source', type=Path)
+    p.add_argument('source', type=Path, nargs='?')
+    p.add_argument('--ipa', type=Path, default=DEFAULT_IPA)
+    p.add_argument('--no-ipa', action='store_true')
+    p.add_argument('--preview-name')
+    p.add_argument('--preview-file', type=Path, default=Path('pronunciation_preview.wav'))
     p.add_argument('--book', action='append', help='Repeat to select multiple books')
     p.add_argument('--chapter', type=int)
     p.add_argument('--voice', default='am_michael')
@@ -71,6 +121,21 @@ def main():
     a = p.parse_args()
     if not 0.5 <= a.speed <= 2:
         p.error('Speed must be between 0.5 and 2.')
+    if a.preview_name:
+        from kokoro_onnx import Kokoro
+        import soundfile as sf
+        tts=Kokoro(a.model,a.voices)
+        lang='en-gb' if a.voice.startswith('b') else 'en-us'
+        guide=IPAGuide(a.ipa) if not a.no_ipa else None
+        if guide:
+            phonemes=guide.phonemize(normalize_narration(a.preview_name),tts,lang)
+            print('Model phonemes:',phonemes)
+            samples,rate=tts.create(phonemes,voice=a.voice,speed=a.speed,lang=lang,is_phonemes=True)
+        else:
+            samples,rate=tts.create(a.preview_name,voice=a.voice,speed=a.speed,lang=lang)
+        sf.write(a.preview_file,samples,rate)
+        return
+    if a.source is None: p.error('Select a Bible JSON file.')
     if a.chapter is not None and not a.book:
         p.error('--chapter requires --book')
     if not a.voice.startswith(('a', 'b')):
@@ -118,13 +183,20 @@ def main():
     import soundfile as sf
     tts = Kokoro(a.model, a.voices)
     lang = 'en-gb' if a.voice.startswith('b') else 'en-us'
+    guide = None if a.no_ipa else IPAGuide(a.ipa)
+    if guide: print(f'Loaded {len(guide.entries)} IPA entries', flush=True)
     for i, (book, chapter, text, dest) in enumerate(pending, 1):
         print(f'[{i}/{len(pending)}] {book} {chapter}', flush=True)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
             wav = Path(tmp) / 'chapter.wav'
             mp3 = Path(tmp) / 'chapter.mp3'
-            samples, rate = tts.create(text, voice=a.voice, speed=a.speed, lang=lang)
+            text=normalize_narration(text)
+            if guide:
+                phonemes=guide.phonemize(text,tts,lang)
+                samples,rate=tts.create(phonemes,voice=a.voice,speed=a.speed,lang=lang,is_phonemes=True)
+            else:
+                samples,rate=tts.create(text,voice=a.voice,speed=a.speed,lang=lang)
             if len(samples) == 0:
                 raise RuntimeError('Kokoro returned empty audio.')
             sf.write(wav, samples, rate, subtype='PCM_16')
@@ -139,7 +211,7 @@ def launch_gui():
     import sys, threading, queue, os, signal
     root = tk.Tk()
     root.title('Kokoro Audio Bible Generator')
-    root.geometry('900x760')
+    root.geometry('950x850')
     base = Path(__file__).resolve().parent
     source = tk.StringVar(value=str(base / 'kjv.json'))
     output = tk.StringVar(value=str(base / 'audio_kokoro'))
@@ -148,6 +220,9 @@ def launch_gui():
     voice = tk.StringVar(value='am_michael')
     speed = tk.StringVar(value='0.80')
     preview = tk.StringVar()
+    ipa_path=tk.StringVar(value=str(DEFAULT_IPA))
+    use_ipa=tk.BooleanVar(value=True)
+    test_name=tk.StringVar(value='Nebuchadnezzar')
     data = {}
     proc = None
     events = queue.Queue()
@@ -177,6 +252,30 @@ def launch_gui():
     field('Output root',ttk.Entry(panel,textvariable=output),7)
     ttk.Button(panel,text='Browse',command=browse_output).grid(row=7,column=2)
     field('Command',ttk.Entry(panel,textvariable=preview,state='readonly'),8)
+    ipa_panel=ttk.Frame(panel)
+    ipa_panel.grid(row=13,column=0,columnspan=3,sticky='ew')
+    ipa_panel.columnconfigure(1,weight=1)
+    ttk.Checkbutton(ipa_panel,text='Use IPA dictionary',variable=use_ipa).grid(row=0,column=0)
+    ttk.Entry(ipa_panel,textvariable=ipa_path).grid(row=0,column=1,sticky='ew')
+    def browse_ipa():
+        path=filedialog.askopenfilename(filetypes=[('IPA JSON','*.json')])
+        if path: ipa_path.set(path)
+    ttk.Button(ipa_panel,text='Browse',command=browse_ipa).grid(row=0,column=2)
+    ttk.Label(ipa_panel,text='Preview name').grid(row=1,column=0)
+    ttk.Entry(ipa_panel,textvariable=test_name).grid(row=1,column=1,sticky='ew')
+    def test_audio():
+        if not test_name.get().strip(): return
+        cmd=[sys.executable,str(Path(__file__).resolve()),'--preview-name',test_name.get(),'--voice',voice.get(),'--speed',speed.get(),'--preview-file',str(base/'pronunciation_preview.wav')]
+        cmd+=['--ipa',ipa_path.get()] if use_ipa.get() else ['--no-ipa']
+        def worker():
+            try:
+                result=subprocess.run(cmd,cwd=base,capture_output=True,text=True,encoding='utf-8',errors='replace',check=True)
+                events.put(('line',result.stdout))
+                if os.name=='nt': os.startfile(str(base/'pronunciation_preview.wav'))
+                else: events.put(('line','Preview saved to pronunciation_preview.wav\n'))
+            except Exception as e: events.put(('line',str(e)+'\n'+str(getattr(e,'stderr',''))+'\n'))
+        threading.Thread(target=worker,daemon=True).start()
+    ttk.Button(ipa_panel,text='Preview audio',command=test_audio).grid(row=1,column=2)
     multi = ttk.Frame(panel)
     multi.grid(row=9,column=0,columnspan=3,sticky='nsew',pady=(4,8))
     ttk.Label(multi,text='Select books across all sections (click to toggle)').pack(anchor='w')
@@ -203,7 +302,7 @@ def launch_gui():
             for i in choices.curselection(): a+=['--book',all_books[i]]
         elif scope.get()!='Entire Bible': a+=['--book',book.get()]
         if scope.get()=='Individual chapter': a+=['--chapter',chapter.get()]
-        return a+['--voice',voice.get(),'--speed',speed.get(),'--output',output.get(),'--generate']
+        return a+['--voice',voice.get(),'--speed',speed.get(),'--output',output.get(),'--generate']+(['--ipa',ipa_path.get()] if use_ipa.get() else ['--no-ipa'])
     def update(*_):
         selected_count.set(f'{len(choices.curselection())} books selected')
         if scope.get()=='Multiple books': multi.grid()
@@ -238,7 +337,7 @@ def launch_gui():
     choices.bind('<<ListboxSelect>>',update)
     sections.bind('<<ComboboxSelected>>',choose_section)
     books.bind('<<ComboboxSelected>>',choose_book)
-    for var in (source,output,scope,section,book,chapter,voice,speed): var.trace_add('write',update)
+    for var in (source,output,scope,section,book,chapter,voice,speed,ipa_path,use_ipa): var.trace_add('write',update)
     def copy():
         root.clipboard_clear(); root.clipboard_append(preview.get())
     ttk.Button(panel,text='Copy',command=copy).grid(row=8,column=2)
@@ -277,6 +376,7 @@ def launch_gui():
             if scope.get() in ('Entire book','Individual chapter') and not book.get(): raise ValueError('Select a book.')
             if scope.get()=='Individual chapter' and not chapter.get(): raise ValueError('Select a chapter.')
             if not output.get().strip(): raise ValueError('Select an output folder.')
+            if use_ipa.get(): IPAGuide(ipa_path.get())
             cmd=args(); cmd.insert(1,'-u')
             if confirm_legacy(): cmd.append('--migrate-legacy')
             proc=subprocess.Popen(cmd,cwd=base,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',env={**os.environ,'PYTHONIOENCODING':'utf-8'},creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name=='nt' else 0,start_new_session=os.name!='nt')
