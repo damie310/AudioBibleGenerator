@@ -172,7 +172,7 @@ Select the source and output paths, then click **Convert and preview** above the
 
 ## IPA pronunciation support
 
-The included `pronunciation_ipa.json` contains 828 entries from the supplied dictionary. It is not a complete biblical-name lexicon. The generator selects this file by default when present. In the desktop interface, select an IPA JSON file, enable or disable custom pronunciations, and enter a name to preview its audio. The default voice remains `am_michael` at speed 0.80. The preview produces `pronunciation_preview.wav` (opens automatically on Windows).
+The expanded `pronunciation_ipa.json` contains 7,594 entries: 828 original Wiktionary-derived pronunciations and 6,766 additional pronunciations converted from Steven Webb’s *Easy Bible Names Pronunciation Guide*. This covers the extracted headword list, not necessarily every spelling in every Bible translation. The generator selects this file by default when present. In the desktop interface, select an IPA JSON file, enable or disable custom pronunciations, and enter a name to preview its audio. The default voice remains `am_michael` at speed 0.80. The preview produces `pronunciation_preview.wav` (opens automatically on Windows).
 
 ```powershell
 python kokoro_bible.py --preview-name Nebuchadnezzar
@@ -196,7 +196,7 @@ Run `python build_ipa.py` to open the separate Tkinter builder. Select your own 
 python build_ipa.py "guide.epub" "kaikki.org-dictionary-English.jsonl.gz" --output dictionaries/pronunciation_ipa.json
 ```
 
-The builder prefers Wiktionary matches, then converts the guide's respellings into approximate rhotic American English IPA. Review `review_names.json` and `missing_names.json`; `webb_fallback_ipa.json` contains converted entries, `biblical_names.json` lists extracted headwords, and `ipa_sources.json` records source candidates or conversion flags. Output files with the same names are replaced by the builder; use a separate folder to preserve earlier versions. Select the new dictionary in the audio generator. The supplied dictionary has only 828 entries; the guide contains 7,594 extracted headwords in the earlier extraction test.
+The builder prefers Wiktionary matches, then converts the guide's respellings into approximate rhotic American English IPA. Review `review_names.json` and `missing_names.json`; `webb_fallback_ipa.json` contains converted entries, `biblical_names.json` lists extracted headwords, and `ipa_sources.json` records source candidates or conversion flags. Output files with the same names are replaced by the builder; use a separate folder to preserve earlier versions. Select the new dictionary in the audio generator. The expanded dictionary contains 7,594 entries, with 125 flagged for manual review and zero unresolved headwords in the expansion report. These counts describe the supplied expansion, not a guarantee that rerunning the builder with another database revision will reproduce them.
 
 ## JPS 1917 PDF converter
 
@@ -208,6 +208,29 @@ python convert_jps1917.py JPS_1917.pdf -o jps1917.json
 
 This checks the expected 39 books and 929 chapters in Jewish book order, using the `Old Testament` section key for compatibility. It is layout-specific and not a universal JPS parser. Verify text, verse order and footnote removal against your copy. The source PDF is not included.
 
+## Expanded pronunciation dictionary
+
+| Category | Entries |
+| --- | ---: |
+| Original Wiktionary-derived entries | 828 |
+| Webb-derived IPA additions | 6,766 |
+| Total | 7,594 |
+| Flagged for manual review (included in total) | 125 |
+| Unresolved headwords in expansion report | 0 |
+
+To upgrade an existing installation, replace `pronunciation_ipa.json` with the expanded file in the same directory as `kokoro_bible.py`. No code changes or new database download are required. Enable IPA in the GUI and preview names before generating chapters. Use a new output directory to regenerate existing recordings.
+
+Optional companion files from the expansion:
+
+- `webb_fallback_ipa.json`: the 6,766 guide-derived additions.
+- `review_names.json`: 125 entries flagged for manual review.
+- `missing_names.json`: empty list of unresolved headwords.
+- `ipa_sources.json`: original Wiktionary source/candidate records; it does not document all Webb-derived additions.
+
+Coverage is not the same as accuracy. The guide-derived IPA is approximate, and individual pronunciations, homographs, stress placement and Kokoro audio compatibility have not been comprehensively verified. The companion files are not required to run the narrator.
+
 ## Pronunciation data attribution and redistribution
 
 `ipa_sources.json` is the supplied Wiktionary candidate/source record. See [Wiktionary copyright terms](https://en.wiktionary.org/wiki/Wiktionary:Copyrights) and [Kaikki](https://kaikki.org/) for source and licensing information. Wiktionary text is generally CC BY-SA; retain attribution and applicable share-alike terms when redistributing derived data. The MIT code license does not cover third-party data. The exact database revision and provenance of every selected entry have not been independently verified. Before public upload, confirm redistribution rights for the supplied dictionary and KJV transcription; if uncertain, omit them and generate locally. Do not publish the Webb EPUB, SBL EPUB, full database, or guide-derived data without appropriate rights. No source EPUBs, model weights, or generated recordings are included.
+
+For public GitHub distribution, keep the expanded Webb-derived dictionary and its companion data local unless you have appropriate redistribution permission. Users can generate their own dictionary from a lawfully obtained guide and the Wiktionary database.
